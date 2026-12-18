@@ -118,6 +118,35 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
+  const publicDir = path.join(WORKSPACE_ROOT, 'public');
+
+  app.get('/install', (_req: Request, res: Response) => {
+    const installPath = path.join(publicDir, 'install');
+    if (!fs.existsSync(installPath)) {
+      res.status(404).type('text/plain').send('Installer script not found.\n');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(installPath);
+  });
+
+  app.get('/cli/:filename', (req: Request, res: Response) => {
+    const filename = path.basename(String(req.params.filename || ''));
+    if (filename !== 'opencode-terminal.mjs' && filename !== 'opencode-server.mjs') {
+      res.status(404).type('text/plain').send('CLI asset not found.\n');
+      return;
+    }
+    const target = path.join(publicDir, 'cli', filename);
+    if (!fs.existsSync(target)) {
+      res.status(404).type('text/plain').send('CLI asset not found.\n');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(target);
+  });
+
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,

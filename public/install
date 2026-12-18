@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Terminal (Keyless OpenCode) One-Line Installer
+# Usage:
+#   curl -fsSL https://vihaans34-web.github.io/Terminal/install | bash
+#   curl -fsSL https://vihaans34-web.github.io/Terminal/install | bash -s -- --uninstall
+
+BASE_URL="${TERMINAL_AI_BASE_URL:-https://vihaans34-web.github.io/Terminal}"
+INSTALL_DIR="${TERMINAL_AI_DIR:-$HOME/.terminal-opencode}"
+BIN_DIR="${TERMINAL_AI_BIN_DIR:-$HOME/.local/bin}"
+ACTION="install"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --uninstall)
+      ACTION="uninstall"
+      shift
+      ;;
+    --dir)
+      INSTALL_DIR="${2:?Missing value for --dir}"
+      shift 2
+      ;;
+    --bin-dir)
+      BIN_DIR="${2:?Missing value for --bin-dir}"
+      shift 2
+      ;;
+    --base-url)
+      BASE_URL="${2:?Missing value for --base-url}"
+      shift 2
+      ;;
+    -h|--help)
+      cat <<'EOF'
+Terminal (Keyless OpenCode) Installer
+
+Options:
+  --uninstall         Remove installed CLI, server, and launcher binaries
+  --dir <path>        Install directory (default: ~/.terminal-opencode)
+  --bin-dir <path>    Binary launcher directory (default: ~/.local/bin)
+  --base-url <url>    Source URL (default: https://vihaans34-web.github.io/Terminal)
+EOF
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+BASE_URL="${BASE_URL%/}"
+
+if [ "$ACTION" = "uninstall" ]; then
+  rm -f "$BIN_DIR/terminal-ai" "$BIN_DIR/opencode-terminal"
+  rm -rf "$INSTALL_DIR"
+  echo "Removed Terminal (Keyless OpenCode) from $INSTALL_DIR and $BIN_DIR."
+  exit 0
+fi
+
+# Check prerequisites
+if ! command -v curl >/dev/null 2>&1; then
+  echo "Error: curl is required to install Terminal." >&2
+  exit 1
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Error: Node.js 18+ is required to run Terminal." >&2
+  echo "Install Node.js from https://nodejs.org and re-run this installer." >&2
+  exit 1
+fi
+
+NODE_MAJOR="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+if [ "$NODE_MAJOR" -lt 18 ]; then
+  echo "Error: Node.js 18 or newer is required (found $(node -v))." >&2
+  exit 1
+fi
+
+TMP_DIR="$(mktemp -d)"
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+echo "Installing Terminal (Keyless OpenCode)..."
+echo "  Source:  $BASE_URL"
+echo "  Files:   $INSTALL_DIR"
+echo "  Bin:     $BIN_DIR"
+
+curl -fsSL "$BASE_URL/cli/opencode-terminal.mjs" -o "$TMP_DIR/opencode-terminal.mjs"
+curl -fsSL "$BASE_URL/cli/opencode-server.mjs" -o "$TMP_DIR/opencode-server.mjs"
+
+# Sanity-check downloaded JS files with node --check before installing
+node --check "$TMP_DIR/opencode-terminal.mjs"
+node --check "$TMP_DIR/opencode-server.mjs"
+
+mkdir -p "$INSTALL_DIR" "$BIN_DIR"
+mv -f "$TMP_DIR/opencode-terminal.mjs" "$INSTALL_DIR/opencode-terminal.mjs"
+mv -f "$TMP_DIR/opencode-server.mjs" "$INSTALL_DIR/opencode-server.mjs"
+chmod +x "$INSTALL_DIR/opencode-terminal.mjs" "$INSTALL_DIR/opencode-server.mjs"
+
+cat > "$BIN_DIR/terminal-ai" <<EOF
+#!/usr/bin/env bash
+exec node "$INSTALL_DIR/opencode-terminal.mjs" "\$@"
+EOF
+chmod +x "$BIN_DIR/terminal-ai"
+
+cat > "$BIN_DIR/opencode-terminal" <<EOF
+#!/usr/bin/env bash
+exec node "$INSTALL_DIR/opencode-terminal.mjs" "\$@"
+EOF
+chmod +x "$BIN_DIR/opencode-terminal"
+
+echo ""
+echo "Installed successfully! Zero API keys required."
+echo ""
+echo "Quick start:"
+echo "  terminal-ai                  Start interactive keyless AI coding REPL"
+echo "  terminal-ai \"fix this bug\"   Run a one-shot prompt"
+echo "  terminal-ai serve            Start local OpenCode server (port 4096)"
+echo "  terminal-ai models           List keyless cloud & local Ollama models"
+echo ""
+
+case ":${PATH:-}:" in
+  *":$BIN_DIR:"*)
+    ;;
+  *)
+    echo "Note: $BIN_DIR is not currently in your PATH."
+    echo "Add it to your shell profile (~/.bashrc or ~/.zshrc):"
+    echo "  export PATH=\"$BIN_DIR:\$PATH\""
+    echo ""
+    ;;
+esac
