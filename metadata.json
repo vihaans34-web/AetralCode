@@ -1,0 +1,6 @@
+{
+  "name": "Terminal — Keyless OpenCode AI Server",
+  "description": "OpenCode-style AI coding terminal and local server with keyless cloud, in-browser WebGPU, and Ollama support, ready to deploy at vihaans34-web.github.io/Terminal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
